@@ -15,10 +15,11 @@ stops being true:
 
 The guard only has a subject while the ignore can be in effect. When neither
 the repo's `.cargo/audit.toml` nor the user-level `$CARGO_HOME/audit.toml`
-(which cargo-audit also reads) could be ignoring the advisory (the acceptance
-was removed 2026-11-27 by owner decision, not renewed), `cargo audit` itself
-reports RUSTSEC-2026-0387 and fails, so this check passes with a note.
-Re-adding the ignore re-engages every rule above. A config this script cannot
+(which cargo-audit also reads) could be ignoring the advisory, `cargo audit`
+itself reports RUSTSEC-2026-0387 and fails, so this check passes with a note.
+Since 2026-11-28 the repo ignores it again as an owner-approved bridge to
+2027-01-31 (it is on the wallet secret-key path; remedy tracked privately),
+so every rule above is engaged. A config this script cannot
 read with certainty (unparseable, an unexpected shape, or a `[database]`,
 `[target]` or severity setting that can filter advisories without naming
 them) counts as ignoring it, so the guard runs (fail closed).
@@ -33,7 +34,9 @@ from datetime import date
 from pathlib import Path
 
 ADVISORY = "RUSTSEC-2026-0387"
-EXPIRES = date(2026, 11, 9)
+# Owner-approved bridge 2026-11-28 (secret path; remedy: wallet signing and
+# derivation on libsecp256k1, CitrateNetwork/citrate-security#204).
+EXPIRES = date(2027, 1, 31)
 FIXED = (0, 7, 6)
 ALLOWED_USER = "elliptic-curve"
 ALLOWED_USER_LINE = (0, 13)
@@ -123,7 +126,8 @@ def self_test() -> None:
     base = [("crypto-bigint", "0.5.5", []), ("elliptic-curve", "0.13.8", ["crypto-bigint"])]
     cases = [
         ("allowed user only", _lock(*base), ok_day, 0),
-        ("expired", _lock(*base), date(2026, 11, 10), 1),
+        ("expired", _lock(*base), date(2027, 2, 1), 1),
+        ("last day of the bridge", _lock(*base), date(2027, 1, 31), 0),
         ("new direct user", _lock(*base, ("rsa", "0.9.8", ["crypto-bigint"])), ok_day, 1),
         ("elliptic-curve 0.14 on old bigint",
          _lock(("crypto-bigint", "0.5.5", []), ("elliptic-curve", "0.14.3", ["crypto-bigint"])), ok_day, 1),
