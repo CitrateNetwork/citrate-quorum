@@ -1,0 +1,40 @@
+# citrate-quorum: accepted advisories, with reasons and an expiry.
+#
+# An advisory is ignored here only when it cannot be fixed from this repository,
+# with the blocker written down. `scripts/check_audit_ignores.py` fails the gate
+# when the expiry passes, when an ignored advisory stops being reported (stale),
+# or when an advisory's documented blocker lifts. `scripts/check_known_advisories.py`
+# checks the unfiltered report still equals the known set, and
+# `scripts/check_crypto_bigint_users.py` guards the RUSTSEC-2026-0387 ignore.
+#
+# EXPIRES: 2027-01-31  (owner-approved 2026-11-28; re-decide, do not renew by reflex)
+#
+# The expired 2026-11-09 acceptance was removed on 2026-11-27 (owner decision)
+# and is not renewed. These are new, narrower acceptances: citrate-comms moved to
+# openmls 0.9.2 / openmls_rust_crypto 0.6 (hpke-rs 0.7), which cleared six of the
+# nine advisories it covered. The same 2027-01-31 expiry is used in
+# citrate-comms deny.toml.
+
+[advisories]
+ignore = [
+    # ── crypto-bigint < 0.7.6 (time-boxed) — EXPIRES 2027-01-31 (owner-approved) ──
+    # RUSTSEC-2026-0387 — crypto-bigint < 0.7.6: multiple timing variability issues in
+    # operations intended to be constant-time. On a secret path:
+    #   crypto-bigint 0.5.5 <- elliptic-curve 0.13.8 <- ecdsa 0.16.9 <- k256 0.13.4
+    #   <- bip32 0.5.3 <- citrate-wallet-core <- citrate-core-kit <- citrate-quorum
+    #   (also k256 / p256 / p384 0.13 <- comms-core, openmls_rust_crypto 0.6)
+    #   per `cargo tree -i crypto-bigint@0.5.5`. elliptic-curve 0.13 requires
+    #   crypto-bigint ^0.5; the fix is in the 0.14 curve line.
+    # Owner-approved bridge 2026-11-28, pending the libsecp256k1 remediation of wallet
+    # signing / derivation: CitrateNetwork/citrate-security#204.
+    # Guard: scripts/check_crypto_bigint_users.py.
+    "RUSTSEC-2026-0387",
+    # ── libcrux-kem 0.0.9 (time-boxed) — EXPIRES 2027-01-31 ──
+    # Lockfile only, not compiled: `cargo tree -i libcrux-kem` is empty (hpke-rs-libcrux
+    # is not built). Clears with openmls 0.10 (openmls_rust_crypto 0.7 / hpke-rs 0.8)
+    # in citrate-comms.
+    # RUSTSEC-2026-0330 — libcrux-kem: panic in hybrid encapsulate_derand on a short seed
+    "RUSTSEC-2026-0330",
+    # RUSTSEC-2026-0331 — libcrux-kem: panic decoding short hybrid X25519MlKem768/XWing keys
+    "RUSTSEC-2026-0331",
+]

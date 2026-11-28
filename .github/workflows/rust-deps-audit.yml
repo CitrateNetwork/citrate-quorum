@@ -9,12 +9,14 @@
 #
 # Lockfile-only on purpose: `cargo audit` reads Cargo.lock, so this job needs no
 # sibling citrate-core / citrate-comms checkout for the path dependencies.
-# Accepted advisories, if any, live in .cargo/audit.toml with an expiry (none
-# since 2026-11-27: the lapsed libcrux / crypto-bigint acceptance was removed,
-# not renewed); floors for patched releases the advisory DB does not list yet
-# live in scripts/check_dep_floors.py. Never add continue-on-error here. The
-# steps after `cargo audit` run even when it fails (`!cancelled()`), so a red
-# audit cannot hide a floor regression or a NEW advisory.
+# Accepted advisories live in .cargo/audit.toml with an expiry (since
+# 2026-11-28: RUSTSEC-2026-0387, -0330, -0331, owner-approved to 2027-01-31;
+# the lapsed 2026-11-09 acceptance was removed, not renewed). Floors for
+# patched releases the advisory DB does not list yet live in
+# scripts/check_dep_floors.py. Never add continue-on-error here. The steps after
+# `cargo audit` run even when it fails (`!cancelled()`), so a red audit cannot
+# hide a floor regression, and the known-advisories step judges the unfiltered
+# report, so an ID-level ignore cannot hide a NEW advisory.
 name: rust-deps-audit
 
 on:
@@ -56,7 +58,7 @@ jobs:
         with:
           tool: cargo-audit
 
-      - name: cargo audit (accepted, if any = .cargo/audit.toml)
+      - name: cargo audit (accepted = .cargo/audit.toml)
         run: cargo audit
 
       - name: No NEW advisory beyond the known, blocked set
@@ -68,7 +70,7 @@ jobs:
       - name: Audit ignores are honest (expiry, staleness, blocker)
         if: ${{ !cancelled() }}
         run: python3 scripts/check_audit_ignores.py
-      - name: RUSTSEC-2026-0387 ignore guard (engages only while the ignore can be in effect)
+      - name: RUSTSEC-2026-0387 ignore guard
         if: ${{ !cancelled() }}
         run: |
           python3 scripts/check_crypto_bigint_users.py --self-test

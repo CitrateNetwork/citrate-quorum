@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 """Tell a NEW Rust advisory apart from the known, blocked ones.
 
-Since the expired libcrux / crypto-bigint acceptance was removed (owner
-decision 2026-11-27, not renewed), `cargo audit` is red on advisories that
-cannot be fixed from this repository. citrate-comms moved to openmls 0.9.2 /
-openmls_rust_crypto 0.6 (comms #61), which cleared six of the original nine;
-three remain (see BLOCKED). While that red lasts, one more advisory
-(or one more affected crate under a known ID) would leave the job exactly as
-red as before. This check fails, with its own message, on any reported
-(advisory, crate, version) that is NOT in BLOCKED below.
+citrate-comms moved to openmls 0.9.2 / openmls_rust_crypto 0.6 (comms #61),
+which cleared six of the nine advisories the expired 2026-11-09 acceptance
+covered; three remain (see BLOCKED). Since 2026-11-28 `.cargo/audit.toml`
+accepts exactly those three, by advisory ID, until 2027-01-31 (owner-approved).
+An ID-level ignore would also hide the same ID on a new crate or version, so
+this check judges the UNFILTERED report (cargo audit run on a copy of
+Cargo.lock, away from the repo's audit.toml) and fails, with its own message,
+on any reported (advisory, crate, version) that is NOT in BLOCKED below.
 
-This is not an acceptance. It suppresses nothing: `cargo audit` still runs
-first and still fails on every entry. When an entry in BLOCKED stops being
-reported, this check fails too, so the list can only shrink. It also refuses
-to judge when a user-level audit.toml exists, because cargo-audit would apply
-that file's ignores to the report before this script sees it.
+This is not an acceptance and suppresses nothing. When an entry in BLOCKED
+stops being reported, this check fails too, so the list can only shrink. It
+refuses to judge when a user-level audit.toml exists, because cargo-audit
+would apply that file's ignores to the report before this script sees it.
 
-Usage: check_known_advisories.py audit.json      (output of `cargo audit --json`)
-       check_known_advisories.py --run-cargo-audit (runs it in the repo root)
+Usage: check_known_advisories.py audit.json      (output of an unfiltered `cargo audit --json`)
+       check_known_advisories.py --run-cargo-audit (runs it on a copy of Cargo.lock)
        check_known_advisories.py --self-test
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +36,8 @@ BLOCKED = {
     # clears with openmls_rust_crypto 0.7 / hpke-rs 0.8 (openmls 0.10) in citrate-comms
     ("RUSTSEC-2026-0330", "libcrux-kem", "0.0.9"),
     ("RUSTSEC-2026-0331", "libcrux-kem", "0.0.9"),
-    # elliptic-curve 0.13 (k256 / p256 / p384); on the wallet secret-key path, not accepted
+    # elliptic-curve 0.13 (k256 / p256 / p384); on the wallet secret-key path; owner-approved
+    # bridge to 2027-01-31 pending libsecp256k1 (CitrateNetwork/citrate-security#204)
     ("RUSTSEC-2026-0387", "crypto-bigint", "0.5.5"),
 }
 
@@ -101,11 +103,15 @@ def main() -> None:
         fail("refusing to judge: a user-level audit.toml can hide advisories from the "
              f"report ({', '.join(map(str, users))}); move it aside and re-run")
     if sys.argv[1] == "--run-cargo-audit":
-        # cargo audit exits non-zero while anything is reported; the JSON on
-        # stdout is what this check judges.
+        # Run on a copy of Cargo.lock in an empty directory, so the repo's
+        # .cargo/audit.toml cannot drop ignored entries from the report. cargo
+        # audit exits non-zero while anything is reported; the JSON on stdout
+        # is what this check judges.
         try:
-            proc = subprocess.run(["cargo", "audit", "--json"], cwd=ROOT,
-                                  capture_output=True, text=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copy(ROOT / "Cargo.lock", Path(tmp) / "Cargo.lock")
+                proc = subprocess.run(["cargo", "audit", "--json", "-f", "Cargo.lock"],
+                                      cwd=tmp, capture_output=True, text=True)
         except OSError as e:
             fail(f"could not run cargo audit: {e}")
         text, stderr = proc.stdout, proc.stderr
