@@ -46,6 +46,10 @@ BLOCKERS = {
     # crypto-bigint 0.7.6 arrives only with the elliptic-curve 0.14 curve line
     # (remedy for the secret path: CitrateNetwork/citrate-security#204)
     "RUSTSEC-2026-0387": ("elliptic-curve", (0, 14, 0)),
+    # curve25519-dalek 4.1.3 leaves the lock only with ed25519-dalek 3 (citrate-chain's
+    # wallet-core, and the openmls line in citrate-comms); x25519-dalek 2 (hpke-rs-rust-crypto)
+    # holds it too, so a lifted ed25519-dalek means re-check, not delete
+    "RUSTSEC-2026-0620": ("ed25519-dalek", (3, 0, 0)),
 }
 
 
