@@ -116,6 +116,22 @@ run "crypto-bigint ignore guard" "no python runner" \
 run "crypto-bigint guard (self-test)" "no python runner" \
     "command -v ${PYRUN[0]:-python3}" \
     "${PYRUN[@]:-python3}" "$ROOT/scripts/check_crypto_bigint_users.py" --self-test
+# The RUSTSEC-2026-0620 ignore (curve25519-dalek 4.1.3, AVX-512 IFMA backend) has two
+# guards: the build-file check (also in rust-deps-audit.yml), and the probe, which builds
+# the crate with this checkout's toolchain, config and environment and fails if the backend
+# is in the rlib. The probe needs the sibling path dependencies, so it runs here, not in CI.
+run "dalek 0620 guard" "no python runner" \
+    "command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_dalek_avx512.py" --lock "$ROOT/Cargo.lock" --root "$ROOT"
+run "dalek 0620 guard (self-test)" "no python runner" \
+    "command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_dalek_avx512.py" --self-test
+run "dalek 0620 probe" "no Cargo.toml or python runner" \
+    "$HAS_CARGO && command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/probe_dalek_backend.py" --lock "$ROOT/Cargo.lock" --target-dir "$ROOT/target/dalek-probe"
+run "dalek 0620 probe (self-test)" "no Cargo.toml or python runner" \
+    "$HAS_CARGO && command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/probe_dalek_backend.py" --self-test --lock "$ROOT/Cargo.lock" --target-dir "$ROOT/target/dalek-probe"
 # `cargo audit` only knows what the RustSec DB knows. Floors cover patched
 # releases the DB does not list yet, so the lockfile cannot drift back below them.
 # The ignores are by advisory ID, so this judges the unfiltered report: any

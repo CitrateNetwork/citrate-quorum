@@ -5,7 +5,8 @@
 # when the expiry passes, when an ignored advisory stops being reported (stale),
 # or when an advisory's documented blocker lifts. `scripts/check_known_advisories.py`
 # checks the unfiltered report still equals the known set, and
-# `scripts/check_crypto_bigint_users.py` guards the RUSTSEC-2026-0387 ignore.
+# `scripts/check_crypto_bigint_users.py` guards the RUSTSEC-2026-0387 ignore, and
+# `scripts/check_dalek_avx512.py` the RUSTSEC-2026-0620 one.
 #
 # EXPIRES: 2027-01-31  (owner-approved 2026-11-28; re-decide, do not renew by reflex)
 #
@@ -37,4 +38,14 @@ ignore = [
     "RUSTSEC-2026-0330",
     # RUSTSEC-2026-0331 — libcrux-kem: panic decoding short hybrid X25519MlKem768/XWing keys
     "RUSTSEC-2026-0331",
+    # ── curve25519-dalek 4.1.3 (time-boxed) — EXPIRES 2027-02-28 (added 2026-11-29) ──
+    # RUSTSEC-2026-0620 — curve25519-dalek < 5.1.0: wrong scalar multiplication results
+    # from the AVX-512 IFMA backend. The 5.0.0 row is bumped to 5.1.0, never accepted.
+    # 4.1.3 stays via ed25519-dalek 2.2.0 (citrate-wallet-core <- citrate-core-kit;
+    # openmls_basic_credential / openmls_rust_crypto 0.6 <- comms-core) and x25519-dalek
+    # 2.0.1 (hpke-rs-rust-crypto 0.7), per `cargo tree -i curve25519-dalek@4.1.3`. In 4.x
+    # that backend compiles only under the crate's nightly cfg, and this repo builds on
+    # stable. The global expiry above (2027-01-31) comes first and still applies.
+    # Guards: scripts/check_dalek_avx512.py and scripts/probe_dalek_backend.py. Tracked as #23.
+    "RUSTSEC-2026-0620",
 ]

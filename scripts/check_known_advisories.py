@@ -5,6 +5,8 @@ citrate-comms moved to openmls 0.9.2 / openmls_rust_crypto 0.6 (comms #61),
 which cleared six of the nine advisories the expired 2026-11-09 acceptance
 covered; three remain (see BLOCKED). Since 2026-11-28 `.cargo/audit.toml`
 accepts exactly those three, by advisory ID, until 2027-01-31 (owner-approved).
+Since 2026-11-29 it also accepts RUSTSEC-2026-0620 for curve25519-dalek 4.1.3
+only (guarded by scripts/check_dalek_avx512.py).
 An ID-level ignore would also hide the same ID on a new crate or version, so
 this check judges the UNFILTERED report (cargo audit run on a copy of
 Cargo.lock, away from the repo's audit.toml) and fails, with its own message,
@@ -39,6 +41,9 @@ BLOCKED = {
     # elliptic-curve 0.13 (k256 / p256 / p384); on the wallet secret-key path; owner-approved
     # bridge to 2027-01-31 pending libsecp256k1 (CitrateNetwork/citrate-security#204)
     ("RUSTSEC-2026-0387", "crypto-bigint", "0.5.5"),
+    # ed25519-dalek 2 (citrate-wallet-core, openmls 0.6) and x25519-dalek 2 (hpke-rs-rust-crypto);
+    # AVX-512 backend compiles only under nightly cfg; to 2027-02-28, guarded (#23)
+    ("RUSTSEC-2026-0620", "curve25519-dalek", "4.1.3"),
 }
 
 
