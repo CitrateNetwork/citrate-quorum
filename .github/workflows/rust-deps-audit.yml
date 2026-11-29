@@ -76,8 +76,8 @@ jobs:
       - name: RUSTSEC-2026-0620 ignore guard
         if: ${{ !cancelled() }}
         run: |
-          python3 scripts/check_dalek_avx512.py --self-test
-          python3 scripts/check_dalek_avx512.py
+          python3 -W error scripts/check_dalek_avx512.py --self-test
+          python3 -W error scripts/check_dalek_avx512.py
       - name: RUSTSEC-2026-0387 ignore guard
         if: ${{ !cancelled() }}
         run: |
