@@ -55,11 +55,17 @@ echo
 
 # ---- docs -----------------------------------------------------------------
 echo "docs"
+# The root PATENTS.md and TRADEMARK.md are the federation's umbrella legal notices,
+# copied byte-for-byte from citrate-labs (the canonical copy) into every repo, and no
+# copy carries frontmatter. Adding it here would fork the legal text from its single
+# source, so exactly these two root paths are exempt. Every other markdown file,
+# including README.md, still needs frontmatter.
 run "frontmatter" "no markdown files" \
     "find . -name '*.md' -not -path './node_modules/*' -not -path './.git/*' | grep -q ." \
     bash -c '
       fail=0
       while IFS= read -r f; do
+        case "$f" in ./PATENTS.md|./TRADEMARK.md) continue ;; esac
         [ "$(head -c 4 "$f")" = "---" ] || { echo "missing YAML frontmatter: $f"; fail=1; }
       done < <(find . -name "*.md" -not -path "./node_modules/*" -not -path "./.git/*")
       exit $fail'
@@ -94,21 +100,50 @@ run "cargo audit"  "no Cargo.toml yet, or cargo-audit not installed" \
     "$HAS_CARGO && command -v cargo-audit" cargo audit
 # `cargo audit` exits 0 once an advisory is in `.cargo/audit.toml`, so the ignore
 # file is exactly where a security finding goes to be forgotten. This fails when
-# the acceptance expires, when an ignore goes stale, or when the upstream blocker
-# it rests on lifts — see the file's own header.
+# an acceptance expires, when an ignore goes stale, or when the upstream blocker
+# it rests on lifts. Since 2026-11-28 the file accepts RUSTSEC-2026-0387,
+# -0330 and -0331 to 2027-01-31 (owner-approved; the lapsed 2026-11-09
+# acceptance was removed, not renewed).
 run "audit ignores are honest" "no cargo-audit, or no python runner" \
     "command -v cargo-audit && command -v ${PYRUN[0]:-python3}" \
     "${PYRUN[@]:-python3}" "$ROOT/scripts/check_audit_ignores.py"
-# The RUSTSEC-2026-0387 ignore rests on a different blocker (elliptic-curve 0.13),
-# so it has its own guard: new users of crypto-bigint < 0.7.6, staleness, expiry.
+# The RUSTSEC-2026-0387 ignore rests on a different blocker (elliptic-curve
+# 0.13), so it has its own guard: new users of crypto-bigint < 0.7.6, staleness,
+# expiry.
 run "crypto-bigint ignore guard" "no python runner" \
     "command -v ${PYRUN[0]:-python3}" \
     "${PYRUN[@]:-python3}" "$ROOT/scripts/check_crypto_bigint_users.py" --lock "$ROOT/Cargo.lock"
 run "crypto-bigint guard (self-test)" "no python runner" \
     "command -v ${PYRUN[0]:-python3}" \
     "${PYRUN[@]:-python3}" "$ROOT/scripts/check_crypto_bigint_users.py" --self-test
+# The RUSTSEC-2026-0620 ignore (curve25519-dalek 4.1.3, AVX-512 IFMA backend) has two
+# guards: the build-file check (also in rust-deps-audit.yml), and the probe, which builds
+# the crate with this checkout's toolchain, config and environment and fails if the backend
+# is in the rlib. The probe needs the sibling path dependencies, so it runs here, not in CI.
+# It refuses to pass blind, so it is skipped (and says so) on a host that is not x86_64:
+# AVX-512 exists only there, and the x86_64 build host is where it proves something.
+run "dalek 0620 guard" "no python runner" \
+    "command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_dalek_avx512.py" --lock "$ROOT/Cargo.lock" --root "$ROOT"
+run "dalek 0620 guard (self-test)" "no python runner" \
+    "command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_dalek_avx512.py" --self-test
+run "dalek 0620 probe" "no Cargo.toml or python runner, or not an x86_64 host" \
+    "$HAS_CARGO && command -v ${PYRUN[0]:-python3} && [ \"\$(uname -m)\" = x86_64 ]" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/probe_dalek_backend.py" --lock "$ROOT/Cargo.lock" --target-dir "$ROOT/target/dalek-probe"
+run "dalek 0620 probe (self-test)" "no Cargo.toml or python runner, or not an x86_64 host" \
+    "$HAS_CARGO && command -v ${PYRUN[0]:-python3} && [ \"\$(uname -m)\" = x86_64 ]" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/probe_dalek_backend.py" --self-test --lock "$ROOT/Cargo.lock" --target-dir "$ROOT/target/dalek-probe"
 # `cargo audit` only knows what the RustSec DB knows. Floors cover patched
 # releases the DB does not list yet, so the lockfile cannot drift back below them.
+# The ignores are by advisory ID, so this judges the unfiltered report: any
+# (advisory, crate, version) outside the known set fails, by name.
+run "no new advisory" "no Cargo.toml, cargo-audit or python runner" \
+    "$HAS_CARGO && command -v cargo-audit && command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_known_advisories.py" --run-cargo-audit
+run "no new advisory (self-test)" "no python runner" \
+    "command -v ${PYRUN[0]:-python3}" \
+    "${PYRUN[@]:-python3}" "$ROOT/scripts/check_known_advisories.py" --self-test
 run "dependency floors" "no python runner" \
     "command -v ${PYRUN[0]:-python3}" \
     "${PYRUN[@]:-python3}" "$ROOT/scripts/check_dep_floors.py"
