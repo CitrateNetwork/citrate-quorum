@@ -14,10 +14,12 @@ This fails the gate when any of the following is true:
    advisory was withdrawn — either way the ignore is stale and must be deleted,
    because a stale ignore silently covers whatever takes that ID's place in
    someone's reasoning.
-3. **The documented blocker lifted.** Every ignore here exists because
-   `hpke-rs 0.6.x` will not take a fixed `libcrux`. The moment the lockfile
-   carries `hpke-rs >= 0.7` (the openmls 0.9 / openmls_rust_crypto 0.6
-   migration), these start to be fixable and every ignore must be re-decided.
+3. **The documented blocker lifted.** Each ignore names, in BLOCKERS below,
+   the crate whose version holds it in place: libcrux-kem 0.0.9 rides on
+   `hpke-rs < 0.8` (openmls_rust_crypto 0.6), crypto-bigint 0.5.5 on
+   `elliptic-curve < 0.14`. The moment the lockfile carries only versions at
+   or above the fix line, that advisory is fixable and must be re-decided. An
+   ignore with no entry in BLOCKERS fails: every acceptance needs a blocker.
 
 Run by `scripts/check.sh`. Exits non-zero with the reason.
 """
@@ -34,10 +36,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 AUDIT_TOML = ROOT / ".cargo/audit.toml"
 
-# The condition that makes every ignore in this file unnecessary. Encoded, not
-# just described, so it cannot quietly become untrue.
-BLOCKER_CRATE = "hpke-rs"
-BLOCKER_FIXED_AT = (0, 7, 0)  # openmls 0.9 / openmls_rust_crypto 0.6 migration (hpke-rs 0.7+)
+# Per advisory: the crate (and the version it must reach) whose presence in
+# Cargo.lock keeps that advisory unfixable from here. Encoded, not just
+# described, so it cannot quietly become untrue.
+BLOCKERS = {
+    # libcrux-kem 0.0.10 arrives only with hpke-rs 0.8 (openmls 0.10 / openmls_rust_crypto 0.7)
+    "RUSTSEC-2026-0330": ("hpke-rs", (0, 8, 0)),
+    "RUSTSEC-2026-0331": ("hpke-rs", (0, 8, 0)),
+    # crypto-bigint 0.7.6 arrives only with the elliptic-curve 0.14 curve line
+    # (remedy for the secret path: CitrateNetwork/citrate-security#204)
+    "RUSTSEC-2026-0387": ("elliptic-curve", (0, 14, 0)),
+    # curve25519-dalek 4.1.3 leaves the lock only with ed25519-dalek 3 (citrate-chain's
+    # wallet-core, and the openmls line in citrate-comms); x25519-dalek 2 (hpke-rs-rust-crypto)
+    # holds it too, so a lifted ed25519-dalek means re-check, not delete
+    "RUSTSEC-2026-0620": ("ed25519-dalek", (3, 0, 0)),
+}
 
 
 def fail(msg: str) -> None:
@@ -99,22 +112,23 @@ def main() -> None:
         fail("these advisories are ignored but no longer reported — delete them from "
              f".cargo/audit.toml: {', '.join(stale)}")
 
-    # Has the blocker lifted? Read Cargo.lock itself: cargo audit's JSON `lockfile`
-    # section carries only a dependency count, so a loop over its "dependencies"
-    # never ran and this check could not fire.
+    # Has a blocker lifted? Read Cargo.lock itself: cargo audit's JSON `lockfile`
+    # section carries only a dependency count.
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
-    blocker_versions = [p["version"] for p in lock.get("package", [])
-                        if p.get("name") == BLOCKER_CRATE]
-    if not blocker_versions:
-        fail(f"{BLOCKER_CRATE} is not in Cargo.lock — the blocker these ignores rest "
-             f"on no longer describes this graph; re-check every ignore.")
-    for v in blocker_versions:
-        if version_tuple(v) >= BLOCKER_FIXED_AT:
-            fail(f"{BLOCKER_CRATE} is now {v} — the blocker these "
-                 f"ignores rest on has LIFTED. The libcrux advisories should be "
-                 f"fixable; re-check and remove the ignores.")
+    for adv in ignored:
+        if adv not in BLOCKERS:
+            fail(f"{adv} is ignored but has no blocker in BLOCKERS: an acceptance "
+                 f"must name what keeps it unfixable from here")
+        crate, fixed_at = BLOCKERS[adv]
+        versions = [p["version"] for p in lock.get("package", []) if p.get("name") == crate]
+        if not versions:
+            fail(f"{crate} is not in Cargo.lock: the blocker {adv} rests on no longer "
+                 f"describes this graph; re-check the ignore.")
+        if all(version_tuple(v) >= fixed_at for v in versions):
+            fail(f"{crate} is now {', '.join(versions)}: the blocker {adv} rests on has "
+                 f"LIFTED. Re-check and remove the ignore.")
 
-    print(f"  {len(ignored)} accepted, expires {expiry}, blocker still in place")
+    print(f"  {len(ignored)} accepted, expires {expiry}, every blocker still in place")
 
 
 if __name__ == "__main__":
